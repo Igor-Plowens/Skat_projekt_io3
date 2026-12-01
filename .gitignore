@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+
+# Testing & caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Large media & generated outputs (keep reference templates & directory structure tracked)
+data/samples/videos/*.mp4
+data/samples/videos/*.avi
+data/samples/videos/*.mov
+data/samples/videos/*.mkv
+data/samples/audio/*.wav
+data/samples/audio/*.mp3
+outputs/
+*.log
