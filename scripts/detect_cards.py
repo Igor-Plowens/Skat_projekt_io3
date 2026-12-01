@@ -40,6 +40,11 @@ def main() -> int:
                 f"(closest={info.best_guess} {info.confidence:.3f}, "
                 f"2nd={info.second_best} {info.second_confidence:.3f})"
             )
+        elif info.is_backside:
+            print(
+                f"{path.name}: backside "
+                f"(conf={info.confidence:.3f}, angle={info.angle_deg:.1f}°)"
+            )
         else:
             print(
                 f"{path.name}: {info.card_id} ({info.rank_name} {info.suit_name}, "
