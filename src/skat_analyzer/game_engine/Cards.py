@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from enum import IntEnum
+from random import shuffle
 
 
 class Suit(IntEnum):
@@ -10,13 +11,13 @@ class Suit(IntEnum):
 
 
 class Rank(IntEnum):
-    SIEBEN = 0
-    ACHT = 1
-    NEUN = 2
+    ASS = 0
+    ZEHN = 1
+    KONIG = 2
     OBER = 3
-    KONIG = 4
-    ZEHN = 5
-    ASS = 6
+    NEUN = 4
+    ACHT = 5
+    SIEBEN = 6
     UNTER = 7
 
 
@@ -53,3 +54,16 @@ class Card:
         suits = ["♦", "♥", "♠", "♣"]
         ranks = ["7", "8", "9", "O", "K", "10", "A", "U"]
         return f"{ranks[self.rank]}{suits[self.suit]}"
+
+
+class Deck:
+    def __init__(self):
+        self.cards = [Card(suit, rank) for suit in Suit for rank in Rank]
+
+    def shuffle(self):
+        shuffle(self.cards)
+
+    def deal(self):
+        hands = [self.cards[i*10:i*10 + 10] for i in range(3)]
+        skat = self.cards[30:32]
+        return hands, skat
