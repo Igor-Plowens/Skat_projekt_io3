@@ -4,10 +4,10 @@ from random import shuffle
 
 
 class Suit(IntEnum):
-    SCHELLEN = 0
-    HERZ = 1
-    GRAS = 2
-    EICHEL = 3
+    EICHEL = 0
+    GRAS = 1
+    HERZ = 2
+    SCHELLEN = 3
 
 
 class Rank(IntEnum):
@@ -49,11 +49,6 @@ class Card:
     @classmethod
     def from_id(cls, card_id: int) -> "Card":
         return cls(Suit(card_id // 8), Rank(card_id % 8))
-
-    def __repr__(self):
-        suits = ["♦", "♥", "♠", "♣"]
-        ranks = ["7", "8", "9", "O", "K", "10", "A", "U"]
-        return f"{ranks[self.rank]}{suits[self.suit]}"
 
 
 class Deck:
