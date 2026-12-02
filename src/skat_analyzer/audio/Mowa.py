@@ -1,8 +1,10 @@
 import json
 import wave
 
-from vosk import Model, KaldiRecognizer
+from vosk import Model, KaldiRecognizer, SetLogLevel
 from moviepy import VideoFileClip
+
+SetLogLevel(-1)
 
 class SpeechRecognition:
     AKCEPTOWALNE_SLOWA = ['tak', 'pas', 'z ręki', 'otwarty', 'krawiec', 'biały', 'serca', 'diamenty', 'zołędzie', 'wino']
@@ -76,14 +78,14 @@ class SpeechRecognition:
 
     def __init__(self, video_path):
         video = VideoFileClip(video_path)
-        video.audio.write_audiofile("../../../data/samples/audio/nagranie.wav", fps=16000, nbytes=2, codec="pcm_s16le", ffmpeg_params=['-ac','1'])
-        wf = wave.open("../../../data/samples/audio/nagranie.wav", "rb")
+        video.audio.write_audiofile("data/samples/audio/nagranie.wav", fps=16000, nbytes=2, codec="pcm_s16le", ffmpeg_params=['-ac','1'], logger=None)
+        wf = wave.open("data/samples/audio/nagranie.wav", "rb")
         if wf.getnchannels() != 1 or wf.getsampwidth() != 2 or wf.getcomptype() != "NONE":
             print("Błąd: Plik audio musi być w formacie WAV mono PCM 16-bit.")
             exit(1)
         self.audio = wf
-        model_pl = Model('../../../data/samples/audio/vosk-model-small-pl-0.22')
-        model_en = Model('../../../data/samples/audio/vosk-model-small-en-us-0.15')
+        model_pl = Model('data/samples/audio/vosk-model-small-pl-0.22')
+        model_en = Model('data/samples/audio/vosk-model-small-en-us-0.15')
         self.recognizer_pl = KaldiRecognizer(model_pl, wf.getframerate())
         self.recognizer_en = KaldiRecognizer(model_en, wf.getframerate())
 
@@ -107,10 +109,10 @@ class SpeechRecognition:
 
 
         res = json.loads(self.recognizer_pl.FinalResult())
-        # if res.get('text', '') in self.AKCEPTOWALNE_SLOWA:
-        return res.get('text', '')
-        # elif res.get('text', '') in self.SLOWNIK_LICYTACJI.keys():
-        #     return self.SLOWNIK_LICYTACJI[res.get('text', '')]
+        if res.get('text', '') in self.AKCEPTOWALNE_SLOWA:
+            return res.get('text', '')
+        elif res.get('text', '') in self.SLOWNIK_LICYTACJI.keys():
+            return self.SLOWNIK_LICYTACJI[res.get('text', '')]
 
         res = json.loads(self.recognizer_en.FinalResult())
         if res.get('text', '') in self.AKCEPTOWALNE_SLOWA_ANGIELSKIE:
