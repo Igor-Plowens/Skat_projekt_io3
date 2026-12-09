@@ -6,10 +6,10 @@ class Bidding:
     def __init__(self):
         self.last_bid = 0
         self.bidding_ladder = Bidding.create_bidding_ladder()
-        self.max_bid = max(self.bidding_ladder)
+        self.max_bid = 264
 
-    @classmethod
-    def create_bidding_ladder(cls):
+    @staticmethod
+    def create_bidding_ladder():
         MIN_MULTIPLIER = 2
         MAX_MULTIPLIER = 18
         base_values = [9, 10, 11, 12]
@@ -26,19 +26,24 @@ class Bidding:
         for i in remaining_Grands:
             bids.add(i)
         bids.add(0)  # wartość odpowiadająca pas
-        return bids
+        return list(bids)
 
     def bid(self, listener: Player, asker: Player):
         """"
         Może będzie statyczna?
         """
         while self.last_bid < self.max_bid:
-            self.last_bid = asker.bid()
-            if self.last_bid is None:
-                return listener
+            last_bid = asker.bid(self.last_bid, self.bidding_ladder)
+            if last_bid is None:
+                return listener, asker
             else:
+                self.last_bid = last_bid
                 if listener.respond() is None:
                     break
-        return asker
+        return asker, listener
+
+    @classmethod
+    def reset_last_bid(cls):
+        cls.last_bid = 0
 
 # if __name__ == "__main__":

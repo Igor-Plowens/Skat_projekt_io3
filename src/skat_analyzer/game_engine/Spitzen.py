@@ -1,4 +1,5 @@
-from skat_analyzer.game_engine.Cards import GameMode, Suit, Rank, Card
+from skat_analyzer.game_engine.Cards import Suit, Rank, Card
+from skat_analyzer.game_engine.GameModes import GameMode
 
 
 class Rules:
@@ -60,7 +61,7 @@ class Rules:
     def sorted(self, cards):
         return sorted(cards, key=self.sorting_key)
 
-    def get_matadors(self, hand, skat) -> int | None:
+    def get_matadors(self, hand, skat) -> int :
         temp = [Card(Suit.EICHEL, Rank.UNTER),
                 Card(Suit.GRAS, Rank.UNTER),
                 Card(Suit.HERZ, Rank.UNTER),
