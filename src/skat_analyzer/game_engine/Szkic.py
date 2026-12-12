@@ -1,10 +1,11 @@
 import math
 from typing import List
 
+from skat_analyzer.game_engine import Spitzen
 from skat_analyzer.game_engine.Declarations import DeclarationsNull, Declarations
 from skat_analyzer.game_engine.GameModes import GameMode
 from skat_analyzer.game_engine.Player import Player, Postions
-from skat_analyzer.game_engine.Cards import Deck, Card, CARD_POINTS
+from skat_analyzer.game_engine.Cards import Deck, Card, CARD_POINTS, Rank
 from skat_analyzer.game_engine.Bidding import Bidding
 import random
 
@@ -20,17 +21,51 @@ def find_player_on_position(players: List[Player], position: Postions):
 
 def shift_pozycji(players: List[Player]):
     for player in players:
-        player.position += 1
-        if player.position > Postions.HINTERHAND:
-            player.position = Postions.VORHAND
+        player.shift_pozycji()
 
 
-def wybierz_indeks_najsilniejszej_karty_w_lewie(lewa: List[Card], game_mode: GameMode) -> int:
-    return random.choice([0, 1, 2])
+def wybierz_indeks_najsilniejszej_karty_w_lewie(lewa: List[Card], rules: Rules) -> int:
+    out = 0
+    if rules.gameMode == GameMode.NULL:
+        for i in range(1, 3):
+            if lewa[i].suit == lewa[0].suit and lewa[i].rank > lewa[0].rank:
+                out = i
+
+        pass
+    else:
+        ## znajdź najsilniejszego waleta
+        karta = None
+        for i in range(3):
+            if lewa[i].rank == Rank.UNTER:
+                if karta is None:
+                    karta = lewa[i]
+                elif karta.suit > lewa[i].suit:
+                    karta = lewa[i]
+                    out = i
+        if karta:
+            return out
+        ## jak nie ma to najsilniejszy atut
+        for i in range(3):
+            if rules.is_trump(lewa[i]):
+                if karta is None:
+                    karta = lewa[i]
+                elif Rules.NORMAL_ORDER[lewa[i].rank] < Rules.NORMAL_ORDER[karta.rank]:
+                    karta = lewa[i]
+                    out = i
+        if karta:
+            return out
+        ## najsilniejsza karta w kolorze wyjścia
+        karta = lewa[0]
+        for i in range(1, 3):
+            if lewa[i].suit == karta.suit and Rules.NORMAL_ORDER[lewa[i].rank] < Rules.NORMAL_ORDER[karta.rank]:
+                karta = lewa[i]
+                out = i
+
+    return out
 
 
 random.seed(42)
-liczba_rozdan = 1
+liczba_rozdan = 3
 
 players = [west := Player(Postions.VORHAND),
            north := Player(Postions.MITTELHAND),
@@ -86,7 +121,8 @@ for i in range(liczba_rozdan):
     else:
         declaration = rozgrywajacy.choose_null_declaration()
     ## end wybierz grę
-
+    print("Kontrakt: ", game_mode.name)
+    print("Wartość w licytacji: ", bidding.last_bid)
     ## zachowaj startową rękę rozgrywającego
     starting_hand = rozgrywajacy.hand.copy()
     ## end zachowaj startową rękę rozgrywającego
@@ -97,7 +133,7 @@ for i in range(liczba_rozdan):
     lewa.append(mittelhand.play_card(lewa))
     lewa.append(hinterhand.play_card(lewa))
 
-    indeks = wybierz_indeks_najsilniejszej_karty_w_lewie(lewa, game_mode)
+    indeks = wybierz_indeks_najsilniejszej_karty_w_lewie(lewa, rules)
     players[indeks].take_trick(lewa.copy())
     print(lewa)
     lewa.clear()
@@ -108,7 +144,7 @@ for i in range(liczba_rozdan):
             indeks += 1
             if indeks == 3:
                 indeks = 0
-        indeks = wybierz_indeks_najsilniejszej_karty_w_lewie(lewa, game_mode)
+        indeks = wybierz_indeks_najsilniejszej_karty_w_lewie(lewa, rules)
         players[indeks].take_trick(lewa.copy())
         print(lewa)
         lewa.clear()
@@ -171,14 +207,16 @@ for i in range(liczba_rozdan):
                          math.ceil(minimalna_oczekiwana_wartosc_gry / game_mode.value) * game_mode.value)
         ## end sprawdź przelicytowanie
     if not wygrana:
-        rozgrywajacy.points -= 2 * game_value
+        rozgrywajacy.points -= 2 * game_value + 50
         for op in opponents:
             op.points += 40
     else:
-        rozgrywajacy.points += game_value
+        rozgrywajacy.points += game_value + 50
     ## end obliczanie wyniku
+    print("Punkty:", rozgrywajacy.points)
+    print(starting_hand)
+    print(skat)
 
-print(west.hand)
-print(north.hand)
-print(east.hand)
-print(skat)
+# print(west.hand)
+# print(north.hand)
+# print(east.hand)
