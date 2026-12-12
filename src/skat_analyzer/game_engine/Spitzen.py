@@ -13,12 +13,12 @@ class Rules:
     NORMAL_ORDER = {
         Rank.ASS: 0,
         Rank.ZEHN: 1,
-        Rank.OBER: 2,
-        Rank.UNTER: 3,
-        Rank.KONIG: 4,
-        Rank.NEUN: 5,
-        Rank.ACHT: 6,
-        Rank.SIEBEN: 7,
+        Rank.KONIG: 2,
+        Rank.OBER: 3,
+        Rank.NEUN: 4,
+        Rank.ACHT: 5,
+        Rank.SIEBEN: 6,
+        Rank.UNTER: 7,
     }
 
     NULL_ORDER = {
@@ -61,7 +61,7 @@ class Rules:
     def sorted(self, cards):
         return sorted(cards, key=self.sorting_key)
 
-    def get_matadors(self, hand, skat) -> int :
+    def get_matadors(self, hand, skat) -> int:
         temp = [Card(Suit.EICHEL, Rank.UNTER),
                 Card(Suit.GRAS, Rank.UNTER),
                 Card(Suit.HERZ, Rank.UNTER),
@@ -78,31 +78,30 @@ class Rules:
         if self.gameMode == GameMode.NULL:
             return matadors
         cards = hand + skat
-        cards = self.sorted(cards)
+        cards = self.sorted(cards) ## sortowanie w zależności od rodzaju gry
 
-        if cards[0].rank == Rank.UNTER and cards[0].suit == Suit.EICHEL:
-            for i in temp:
+        if cards[0].rank == Rank.UNTER and cards[0].suit == Suit.EICHEL:  ## ze szczytami
+            for i in temp:  ## zliczaj kolejne walety aż do brakującego
                 if cards[matadors] == i:
                     matadors += 1
                 else:
                     return matadors
-            for j in Rank:
+            for j in Rank:  ## zliczaj kolejne karty atutowe aż do brakującej
                 if cards[matadors].rank == j:
-                    matadors += 1
+                    matadors += 1  ## do sprawdzenia
+                else:
+                    break
 
-        else:
-            if cards[0].rank == Rank.UNTER:
-                matadors = cards[0].suit
-            elif self.is_trump(cards[0]):
+        else:  ## bez szczytów
+            if cards[0].rank == Rank.UNTER:  ## jeżeli najstarszy posiadany atut to walet
+                matadors = cards[0].suit  ## liczba szczytów odpowiada numerowi waleta (numerowi koloru), najsiliniejy
+                # - 0, najsłabszy - 3
+            elif self.is_trump(cards[0]):  ## jeżeli pierwsza karta jest atutowa, zwróć rank tej karty+4,
                 matadors = 4 + cards[0].rank
-            else:
+            else:  ## gra bez 11
                 matadors = 11
 
-
-
-
-
-        if self.gameMode == GameMode.GRAND and matadors > 4:
+        if self.gameMode == GameMode.GRAND and matadors > 4:  ## sprowadź wartość do max 4 przy Grand
             return 4
 
         return matadors
