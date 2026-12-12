@@ -24,9 +24,24 @@ class Player:
         self.tricks = []
         self.points = 0
 
-    def play_card(self, lewa: List[Card]):
+    def play_card(self, lewa: List[Card]) -> Card:
         ## TODO tutaj logika wyboru karty
-        card = random.choice(self.hand)
+        ## gracz zagrywa co chce. to Table będzie określać czy może to zagrać i ewentualnie zwróci kartę do ręki gracza.
+        ## powyższe podejście nie jest odpowiednie, bo Table nie wie jakie karty gracz ma w ręce. Gracz musi mieć
+        ## informację o tym w jaką grę gra. Table określa na podstawie przebiegu partii czy nie nastąpiły wykroczenia.
+
+        def czy_moge_zagrac_karte_x(x: Card, lewa: List[Card]) -> bool:
+            if len(lewa) == 0:
+                return True
+            # if
+            return True
+            # return False
+
+        while True:
+            card = random.choice(self.hand)
+            if not czy_moge_zagrac_karte_x(card, lewa):
+                continue
+            break
         self.hand.remove(card)
         return card
 
@@ -67,3 +82,8 @@ class Player:
 
     def take_trick(self, trick: List[Card]):
         self.tricks.extend(trick)
+
+    def shift_pozycji(self):
+        self.position += 1
+        if self.position > Postions.HINTERHAND:
+            self.position = Postions.VORHAND
