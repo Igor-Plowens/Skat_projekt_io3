@@ -46,3 +46,30 @@ projekt_skat/
   - **`pipeline/`** — Connects `vision`, `audio`, and `game_engine` into single-card and full-video analysis workflows.
 - **`scripts/`** — Standalone runnable scripts (e.g., testing card detection on a single photo).
 - **`tests/`** — Automated tests for each module and end-to-end scenarios.
+
+## Vision module: how to use it
+
+Everything is in [`src/skat_analyzer/vision/card_detector.py`](src/skat_analyzer/vision/card_detector.py) (the explanation of the algorithm is at the top of that file).
+
+```python
+from skat_analyzer.vision import detect_cards
+
+cards = detect_cards("photo.jpg")   # also accepts a PIL image or a numpy RGB array
+# [{"card": "A_E", "name": "Ass Eichel", "points": 11, "player": "left",
+#   "score": 0.93, "x": 0.21, "y": 0.48}, ...]
+```
+
+- One dictionary per card found (0-3 cards expected).
+- `"player"` is `"left"`, `"right"` or `"bottom"`, decided by where the card lies compared to the middle of the image.
+- `"card"` is `"backside"` for a face-down card and `None` if the card could not be recognized.
+- `"x"`, `"y"` are the card centre as a fraction of the image width/height.
+- OpenCV frames are BGR, pass `frame[:, :, ::-1]` to convert them to RGB.
+- Assumes the camera looks straight down, the table is darker than the cards and the cards don't overlap.
+
+Running (from any folder):
+
+```bash
+python scripts/detect_cards.py                  # all images in data/samples/images
+python scripts/detect_cards.py photo.jpg        # one image or a folder
+python tests/test_card_detector.py              # tests
+```
