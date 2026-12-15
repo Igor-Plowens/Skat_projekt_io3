@@ -59,17 +59,21 @@ cards = detect_cards("photo.jpg")   # also accepts a PIL image or a numpy RGB ar
 #   "score": 0.93, "x": 0.21, "y": 0.48}, ...]
 ```
 
-- One dictionary per card found (0-3 cards expected).
-- `"player"` is `"left"`, `"right"` or `"bottom"`, decided by where the card lies compared to the middle of the image.
-- `"card"` is `"backside"` for a face-down card and `None` if the card could not be recognized.
-- `"x"`, `"y"` are the card centre as a fraction of the image width/height.
+- One dictionary per card found: during a trick there are up to 3 played cards, plus the 2 skat cards if the skat was not taken.
+- Camera setup (like in our recordings): the camera stands behind the skat, so the skat lies at the bottom in the middle of the image and the players sit on the left, at the top and on the right.
+- `"player"` is `"left"`, `"top"`, `"right"` or `"skat"`, decided by where the card lies in the image.
+- `"card"` is `"backside"` for a face-down card (recognized by its yellow colour) and `None` if the card could not be recognized (e.g. a hand is covering it, it is blurred or partly outside the image). Unknown cards are not guessed.
+- `"x"`, `"y"` are the card centre as a fraction of the image width/height (black bars at the sides of the video are cut off first).
 - OpenCV frames are BGR, pass `frame[:, :, ::-1]` to convert them to RGB.
-- Assumes the camera looks straight down, the table is darker than the cards and the cards don't overlap.
+- Works on a light table (our recordings) and on a dark table (the reference photos).
+- Not handled: cards that overlap each other (except the two skat cards touching) and the open hand of an Ouvert game (the cards lie next to each other and touch, so most of them are ignored).
+- Frames where someone is just putting a card down can give wrong or `None` results. Only trust a card when it is the same in several frames in a row.
 
 Running (from any folder):
 
 ```bash
 python scripts/detect_cards.py                  # all images in data/samples/images
 python scripts/detect_cards.py photo.jpg        # one image or a folder
-python tests/test_card_detector.py              # tests
+python scripts/detect_cards.py game.mp4         # a video, one frame per second (needs: pip install opencv-python)
+python tests/test_card_detector.py              # tests (use frames in data/samples/images/table)
 ```

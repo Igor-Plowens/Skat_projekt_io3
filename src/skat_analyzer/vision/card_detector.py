@@ -1,15 +1,21 @@
-"""Finds Skat cards in a photo taken from above, recognizes them and says which player
-each card belongs to.
+"""Finds Skat cards in a photo/video frame taken from above, recognizes them and says
+which player each card belongs to.
+
+Camera setup: the camera stands behind the skat, so the skat lies at the bottom in the
+middle of the image and the three players sit on the left, at the top and on the right.
 
 How it works:
-1. The image is turned grey and split into "bright" (cards) and "dark" (table) pixels
-   with Otsu thresholding.
-2. Every bright blob that is big enough and shaped like a card is treated as a card.
-3. Each card is cut out, rotated so it stands upright and resized to a fixed size.
-4. The card is compared with every reference image (data/references/cards) and the most
+1. Black bars at the sides of the image (from the video) are cut off.
+2. The table brightness is estimated at every point (it is not even because of the lamp).
+   Pixels that differ from the table (darker, much brighter or colourful) are marked.
+   The printed frame line around every card closes the card, so after filling the holes
+   every card becomes one white blob.
+3. Every blob that is big enough and shaped like a card is treated as a card.
+4. Each card is cut out, rotated so it stands upright and resized to a fixed size.
+5. The card is compared with every reference image (data/references/cards) and the most
    similar one wins.
-5. The player is decided by where the card lies compared to the middle of the image:
-   below the middle -> "bottom", otherwise "left" or "right".
+6. The player is decided by where the card lies in the image: bottom middle -> "skat",
+   otherwise "left", "top" or "right" of the middle.
 """
 
 import math
@@ -18,23 +24,24 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage
-from skimage.filters import threshold_otsu
 from skimage.measure import label, regionprops
 
 REFERENCES_DIR = Path(__file__).resolve().parents[3] / "data" / "references" / "cards"
 
-WORK_WIDTH = 1600  # every image is resized to this width before processing
+WORK_WIDTH = 1000  # every image is resized to this width before processing
 CARD_WIDTH = 40  # every card is resized to this size before comparing
 CARD_HEIGHT = 72
 BORDER = 2  # pixels cut off each side of a card, the edges are noisy
-MIN_SCORE = 0.1  # if the best match is worse than this, the card is "unknown"
+MIN_SCORE = 0.35  # if the best match is worse than this, the card is "unknown"
 
 POINTS = {"A": 11, "10": 10, "K": 4, "O": 3, "U": 2, "9": 0, "8": 0, "7": 0}
 RANK_NAMES = {"A": "Ass", "10": "10", "K": "Koenig", "O": "Ober", "U": "Unter", "9": "9", "8": "8", "7": "7"}
 SUIT_NAMES = {"E": "Eichel", "G": "Gras", "H": "Herz", "S": "Schellen"}
 
 # Reference cards, filled the first time they are needed: {"A_E": image, ...}
-references = {}
+# There are two versions, one for cards on a dark table and one for a light table.
+references_dark_table = {}
+references_light_table = {}
 
 
 def load_image(image):
@@ -44,27 +51,59 @@ def load_image(image):
         image = Image.open(image)
     elif isinstance(image, np.ndarray):
         image = Image.fromarray(image)
-    image = image.convert("RGB")
+    image = np.array(image.convert("RGB"))
+
+    # cut off the black bars at the sides of the video (and at the top/bottom, if any)
+    columns = np.where(image.mean(axis=(0, 2)) > 10)[0]
+    rows = np.where(image.mean(axis=(1, 2)) > 10)[0]
+    if len(columns) > 0 and len(rows) > 0:  # (a completely black image has nothing to cut)
+        image = image[rows[0]:rows[-1] + 1, columns[0]:columns[-1] + 1]
+
+    image = Image.fromarray(image)
     height = round(image.height * WORK_WIDTH / image.width)
     image = image.resize((WORK_WIDTH, height))
     return np.array(image)
 
 
+def table_value(values):
+    """Estimates what the table looks like at every point of the image (it is not even
+    because of the lamp): the median of a big neighbourhood, so the cards don't count.
+    It is computed on a 10x smaller copy because the median filter is slow."""
+    small = values[::10, ::10]
+    small = ndimage.median_filter(small, size=61)
+    small = Image.fromarray(small)
+    return np.array(small.resize((values.shape[1], values.shape[0]), Image.BILINEAR))
+
+
 def find_card_regions(image):
     """Returns the regions (skimage regionprops) of the image that look like cards."""
+    image = image.astype(float)
     gray = image.mean(axis=2)
-    mask = gray > threshold_otsu(gray)
-    mask = ndimage.binary_closing(mask, iterations=2)  # close small gaps in the card edge
-    mask = ndimage.binary_fill_holes(mask)  # the dark pictures on a card are holes in the mask
-    table_brightness = np.median(gray)
+    colourfulness = image.max(axis=2) - image.min(axis=2)  # 0 for grey/white/black pixels
+    table_gray = table_value(gray)
+    table_colourfulness = table_value(colourfulness)
+
+    darker = table_gray - gray > 30  # pictures and frame lines on the cards are darker than the table
+    brighter = gray - table_gray > 80  # a white card on a dark table (light reflections are only a bit brighter)
+    colourful = colourfulness - table_colourfulness > 40  # e.g. the yellow card backs
+    mask = darker | brighter | colourful
+
+    mask = ndimage.binary_closing(mask, iterations=1)  # close small gaps in the frame lines
+    mask = ndimage.binary_fill_holes(mask)  # the frame line around a card closes it -> one blob
+    mask = ndimage.binary_erosion(mask, iterations=8)  # shrink the blobs, so cards lying very close
+                                                       # to each other (the skat) don't stick together
 
     regions = []
-    for region in regionprops(label(mask), intensity_image=gray):
-        if region.area < 0.001 * gray.size:
+    for region in regionprops(label(mask)):
+        if region.area < 0.005 * gray.size:
             continue  # too small, just noise
-        if region.intensity_mean < table_brightness + 40:
-            continue  # not much brighter than the table
         ratio = region.axis_major_length / region.axis_minor_length
+        y, x = region.centroid
+        in_skat_area = which_player(x / gray.shape[1], y / gray.shape[0]) == "skat"
+        if in_skat_area and ratio < 1.3 and region.solidity > 0.85:
+            # the two skat cards lie side by side and touch each other -> split the blob
+            regions = regions + split_in_half(region, mask.shape)
+            continue
         if ratio < 1.3 or ratio > 2.3:
             continue  # not a card shape
         if region.solidity < 0.9:
@@ -73,8 +112,22 @@ def find_card_regions(image):
     return regions
 
 
-def cut_out_card(image, region):
-    """Cuts one card out of the image, rotates it upright and resizes it."""
+def split_in_half(region, shape):
+    """Splits a blob into a left and a right half (used for the two skat cards)."""
+    top, left, bottom, right = region.bbox
+    middle = (left + right) // 2
+    halves = []
+    for start, end in [(left, middle), (middle, right)]:
+        half = np.zeros(shape, dtype=bool)
+        half[top:bottom, start:end] = region.image[:, start - left:end - left]
+        pieces = regionprops(label(half))
+        halves.append(max(pieces, key=lambda piece: piece.area))
+    return halves
+
+
+def cut_out_card(image, region, cut_margin=False):
+    """Cuts one card out of the image, rotates it upright and resizes it.
+    cut_margin=True also cuts off the white margin around the card (see load_references)."""
     top, left, bottom, right = region.bbox
     card = image[top:bottom, left:right].copy()
     card[~region.image] = 0  # make everything around the card black
@@ -82,6 +135,11 @@ def cut_out_card(image, region):
     card = Image.fromarray(card)
     card = card.rotate(-math.degrees(region.orientation), expand=True, resample=Image.BILINEAR)
     card = card.crop(card.getbbox())  # cut away the black around the card
+
+    if cut_margin:
+        width, height = card.size
+        card = card.crop((0.08 * width, 0.045 * height, 0.92 * width, 0.955 * height))
+
     card = card.resize((CARD_WIDTH, CARD_HEIGHT))
 
     card = np.array(card, dtype=float)
@@ -89,16 +147,30 @@ def cut_out_card(image, region):
 
 
 def load_references():
-    """Loads all reference cards once and remembers them in `references`."""
-    if len(references) > 0:
-        return references
+    """Loads all reference cards once (into references_dark_table and references_light_table)."""
+    if len(references_dark_table) > 0:
+        return
     paths = list(REFERENCES_DIR.glob("*/*.jpg")) + list(REFERENCES_DIR.glob("*/*.png"))
     for path in paths:
+        name = path.stem  # e.g. "A_E"
+        if name == "backside":
+            continue  # card backs are found by their colour, see is_card_back()
         image = load_image(path)
         regions = find_card_regions(image)
         biggest = max(regions, key=lambda region: region.area)
-        references[path.stem] = cut_out_card(image, biggest)  # path.stem is e.g. "A_E"
-    return references
+        # The reference photos are taken on a dark table, so the white margin of the card is
+        # part of the blob. On a light table the margin looks like the table and is not part
+        # of the blob, so for the light table the margin is cut off.
+        references_dark_table[name] = cut_out_card(image, biggest)
+        references_light_table[name] = cut_out_card(image, biggest, cut_margin=True)
+
+
+def is_card_back(card):
+    """Card backs are yellow all over, the front of a card is mostly white.
+    So if more than 60% of the card is colourful, it is lying face down."""
+    colourfulness = card.max(axis=2) - card.min(axis=2)
+    colourful_part = np.mean(colourfulness > 40)
+    return colourful_part > 0.6
 
 
 def similarity(card1, card2):
@@ -112,11 +184,17 @@ def similarity(card1, card2):
     return total / 3
 
 
-def recognize(card):
+def recognize(card, light_table):
     """Returns the name of the most similar reference card and its score."""
+    load_references()
+    if light_table:
+        references = references_light_table
+    else:
+        references = references_dark_table
+
     best_name = None
     best_score = -1
-    for name, reference in load_references().items():
+    for name, reference in references.items():
         upside_down = np.rot90(reference, 2)  # the card can lie either way round
         score = max(similarity(card, reference), similarity(card, upside_down))
         if score > best_score:
@@ -126,11 +204,15 @@ def recognize(card):
 
 
 def which_player(x, y):
-    """x, y = card centre as a fraction of the image size (0 to 1)."""
+    """x, y = card centre as a fraction of the image size (0 to 1).
+    The skat lies at the bottom in the middle (in front of the camera), the players sit
+    left, top and right."""
+    if y > 0.6 and abs(x - 0.5) < 0.25:
+        return "skat"
     dx = x - 0.5
     dy = y - 0.5
-    if dy > abs(dx):
-        return "bottom"
+    if -dy > abs(dx):
+        return "top"
     if dx < 0:
         return "left"
     return "right"
@@ -142,26 +224,32 @@ def detect_cards(image):
     Returns a list with one dictionary per card, for example:
         {"card": "A_E", "name": "Ass Eichel", "points": 11, "player": "left",
          "score": 0.93, "x": 0.21, "y": 0.48}
+    "player" is "left", "top", "right" or "skat" (the two cards at the bottom).
     "card" is "backside" for a card lying face down and None if it was not recognized.
-    "x" and "y" are the card centre as a fraction of the image width and height.
+    "x" and "y" are the card centre as a fraction of the image width and height
+    (without the black bars of the video).
     """
     image = load_image(image)
     height, width = image.shape[0], image.shape[1]
+    light_table = np.median(image) > 100
 
     cards = []
     for region in find_card_regions(image):
-        name, score = recognize(cut_out_card(image, region))
+        card_image = cut_out_card(image, region)
         y, x = region.centroid
         x = float(x / width)
         y = float(y / height)
 
-        if score < MIN_SCORE:
-            card = {"card": None, "name": "unknown", "points": 0}
-        elif name == "backside":
+        if is_card_back(card_image):
             card = {"card": "backside", "name": "backside", "points": 0}
+            score = 1.0
         else:
-            rank, suit = name.split("_")
-            card = {"card": name, "name": RANK_NAMES[rank] + " " + SUIT_NAMES[suit], "points": POINTS[rank]}
+            name, score = recognize(card_image, light_table)
+            if score < MIN_SCORE:
+                card = {"card": None, "name": "unknown", "points": 0}
+            else:
+                rank, suit = name.split("_")
+                card = {"card": name, "name": RANK_NAMES[rank] + " " + SUIT_NAMES[suit], "points": POINTS[rank]}
 
         card["player"] = which_player(x, y)
         card["score"] = round(float(score), 3)
