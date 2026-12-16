@@ -29,7 +29,7 @@ from skat_analyzer.vision import detect_cards
 from skat_analyzer.vision.card_detector import load_references
 
 # ---- settings ----
-VIDEO = PROJECT_ROOT / "data" / "samples" / "videos" / "Normalna_gra_dzwonki.mp4"
+VIDEO = PROJECT_ROOT / "data" / "samples" / "videos" / "Normalna_gra_diamenty.mp4"
 DETECT_EVERY_SECONDS = 0.5
 WINDOW_WIDTH = 1280  # the video is shown smaller, 1920 px does not fit on most screens
 
@@ -52,8 +52,6 @@ def find_picture_area(frame):
 
 
 def card_text(card):
-    if card["card"] is None:
-        return card["player"] + ": unknown"
     if card["card"] == "backside":
         return card["player"] + ": backside"
     return card["player"] + ": " + card["name"] + " (" + str(card["points"]) + ") " + str(card["score"])

@@ -9,11 +9,12 @@ How it works:
 2. The table brightness is estimated at every point (it is not even because of the lamp).
    Pixels that differ from the table (darker, much brighter or colourful) are marked.
    The printed frame line around every card closes the card, so after filling the holes
-   every card becomes one white blob.
+   every card becomes one white blob. (If the frame line has gaps, the convex hull is used.)
 3. Every blob that is big enough and shaped like a card is treated as a card.
-4. Each card is cut out, rotated so it stands upright and resized to a fixed size.
+4. Each card is cut out (a rectangle around the blob centre), rotated so it stands upright
+   and resized to a fixed size.
 5. The card is compared with every reference image (data/references/cards) and the most
-   similar one wins.
+   similar one wins. If nothing is similar enough, the blob is not a card (e.g. a hand).
 6. The player is decided by where the card lies in the image: bottom middle -> "skat",
    otherwise "left", "top" or "right" of the middle.
 """
@@ -31,8 +32,9 @@ REFERENCES_DIR = Path(__file__).resolve().parents[3] / "data" / "references" / "
 WORK_WIDTH = 1000  # every image is resized to this width before processing
 CARD_WIDTH = 40  # every card is resized to this size before comparing
 CARD_HEIGHT = 72
+EROSION = 8  # how many pixels find_card_regions takes off every blob
 BORDER = 2  # pixels cut off each side of a card, the edges are noisy
-MIN_SCORE = 0.35  # if the best match is worse than this, the card is "unknown"
+MIN_SCORE = 0.45  # if the best match is worse than this, it is not a card we can recognize
 
 POINTS = {"A": 11, "10": 10, "K": 4, "O": 3, "U": 2, "9": 0, "8": 0, "7": 0}
 RANK_NAMES = {"A": "Ass", "10": "10", "K": "Koenig", "O": "Ober", "U": "Unter", "9": "9", "8": "8", "7": "7"}
@@ -91,25 +93,39 @@ def find_card_regions(image):
     mask = darker | brighter | colourful
 
     mask = ndimage.binary_closing(mask, iterations=2)  # close small gaps in the frame lines
+
     mask = ndimage.binary_fill_holes(mask)  # the frame line around a card closes it -> one blob
-    mask = ndimage.binary_erosion(mask, iterations=8)  # shrink the blobs, so cards lying very close
-                                                       # to each other (the skat) don't stick together
+
+    # Where the frame line has a gap (it is too faint, e.g. under the lamp), filling the holes
+    # doesn't work and the blob is not solid. Such blobs are replaced by their convex hull (the
+    # smallest convex shape around them), which is the full rectangle of the card again.
+    filled = np.zeros(mask.shape, dtype=bool)
+    for region in regionprops(label(mask)):
+        top, left, bottom, right = region.bbox
+        if region.solidity > 0.9:
+            shape = region.image
+        else:
+            shape = region.image_convex
+        filled[top:bottom, left:right] = filled[top:bottom, left:right] | shape
+    mask = filled
+
+    # shrink the blobs, so cards lying very close to each other (the skat) don't stick together
+    mask = ndimage.binary_erosion(mask, iterations=EROSION)
 
     regions = []
     for region in regionprops(label(mask)):
         if region.area < 0.005 * gray.size:
             continue  # too small, just noise
-        ratio = region.axis_major_length / region.axis_minor_length
+        length, width = card_size(region)
+        ratio = length / width
         y, x = region.centroid
         in_skat_area = which_player(x / gray.shape[1], y / gray.shape[0]) == "skat"
-        if in_skat_area and ratio < 1.3 and region.solidity > 0.85:
+        if in_skat_area and ratio < 1.3:
             # the two skat cards lie side by side and touch each other -> split the blob
             regions = regions + split_in_half(region, mask.shape)
             continue
         if ratio < 1.3 or ratio > 2.3:
             continue  # not a card shape
-        if region.solidity < 0.9:
-            continue  # strange shape, e.g. two cards touching each other
         regions.append(region)
     return regions
 
@@ -127,16 +143,29 @@ def split_in_half(region, shape):
     return halves
 
 
+def card_size(region):
+    """Length and width of the card in pixels.
+    For a filled rectangle, regionprops gives axis lengths that are 2/sqrt(3) times its sides
+    (this follows from the formula for the variance of a uniform distribution).
+    The erosion in find_card_regions took EROSION pixels off every side, so they are added back."""
+    length = region.axis_major_length * math.sqrt(3) / 2 + 2 * EROSION
+    width = region.axis_minor_length * math.sqrt(3) / 2 + 2 * EROSION
+    return length, width
+
+
 def cut_out_card(image, region, cut_margin=False):
     """Cuts one card out of the image, rotates it upright and resizes it.
     cut_margin=True also cuts off the white margin around the card (see load_references)."""
-    top, left, bottom, right = region.bbox
-    card = image[top:bottom, left:right].copy()
-    card[~region.image] = 0  # make everything around the card black
+    y, x = region.centroid
+    length, width = card_size(region)
 
-    card = Image.fromarray(card)
-    card = card.rotate(-math.degrees(region.orientation), expand=True, resample=Image.BILINEAR)
-    card = card.crop(card.getbbox())  # cut away the black around the card
+    # a square piece of the image around the card centre, big enough for the card at any angle
+    half = int(length)
+    piece = Image.fromarray(image).crop((int(x) - half, int(y) - half, int(x) + half, int(y) + half))
+    # rotate it, so the card stands upright in the middle of the piece
+    piece = piece.rotate(-math.degrees(region.orientation), resample=Image.BILINEAR)
+    # and cut out a rectangle of the card's size from the middle
+    card = piece.crop((int(half - width / 2), int(half - length / 2), int(half + width / 2), int(half + length / 2)))
 
     if cut_margin:
         width, height = card.size
@@ -145,6 +174,8 @@ def cut_out_card(image, region, cut_margin=False):
     card = card.resize((CARD_WIDTH, CARD_HEIGHT))
 
     card = np.array(card, dtype=float)
+    # blur it a little, so that a card cut out a pixel or two off still matches its reference
+    card = ndimage.gaussian_filter(card, sigma=(1, 1, 0))
     return card[BORDER:-BORDER, BORDER:-BORDER]
 
 
@@ -176,14 +207,13 @@ def is_card_back(card):
 
 
 def similarity(card1, card2):
-    """Correlation of the two images, averaged over the red, green and blue channel.
-    1 = identical, 0 = nothing in common."""
-    total = 0
-    for channel in range(3):
-        a = card1[:, :, channel].ravel()
-        b = card2[:, :, channel].ravel()
-        total += np.corrcoef(a, b)[0, 1]
-    return total / 3
+    """Correlation of the two colour images: 1 = identical, 0 = nothing in common.
+    The mean of every colour channel is subtracted first, so a different lighting or white balance
+    doesn't matter. The three channels are then compared together (not one by one), so the colour
+    of the pictures still counts, e.g. red hearts vs. green leaves."""
+    a = card1 - card1.mean(axis=(0, 1))
+    b = card2 - card2.mean(axis=(0, 1))
+    return np.sum(a * b) / np.sqrt(np.sum(a * a) * np.sum(b * b))
 
 
 def recognize(card, light_table):
@@ -227,7 +257,9 @@ def detect_cards(image):
         {"card": "A_E", "name": "Ass Eichel", "points": 11, "player": "left",
          "score": 0.93, "x": 0.21, "y": 0.48}
     "player" is "left", "top", "right" or "skat" (the two cards at the bottom).
-    "card" is "backside" for a card lying face down and None if it was not recognized.
+    "card" is "backside" for a card lying face down.
+    Blobs that don't look like any card (score below MIN_SCORE) are left out: usually that is a
+    hand, or a card that is blurred because it is just being put down.
     "x" and "y" are the card centre as a fraction of the image width and height
     (without the black bars of the video).
     """
@@ -248,10 +280,9 @@ def detect_cards(image):
         else:
             name, score = recognize(card_image, light_table)
             if score < MIN_SCORE:
-                card = {"card": None, "name": "unknown", "points": 0}
-            else:
-                rank, suit = name.split("_")
-                card = {"card": name, "name": RANK_NAMES[rank] + " " + SUIT_NAMES[suit], "points": POINTS[rank]}
+                continue  # not a card (e.g. a hand) or a card we can't recognize
+            rank, suit = name.split("_")
+            card = {"card": name, "name": RANK_NAMES[rank] + " " + SUIT_NAMES[suit], "points": POINTS[rank]}
 
         card["player"] = which_player(x, y)
         card["score"] = round(float(score), 3)

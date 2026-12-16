@@ -33,9 +33,16 @@ class TestGameFrames(unittest.TestCase):
         self.assertEqual(players, {"left": "A_E", "top": "7_E", "right": "8_E"})
         self.assertEqual(skat, ["backside", "backside"])
 
-    def test_two_cards_and_skat(self):
-        players, skat = cards_by_player(detect_cards(TABLE_DIR / "two_cards_and_skat.jpg"))
-        self.assertEqual(players, {"top": "10_S", "right": "A_S"})
+    def test_three_unters_and_skat(self):
+        # from Normalna_gra_diamenty.mp4, 117 s (the frame line of two cards has gaps here)
+        players, skat = cards_by_player(detect_cards(TABLE_DIR / "three_unters_and_skat.jpg"))
+        self.assertEqual(players, {"left": "U_H", "top": "U_G", "right": "O_S"})
+        self.assertEqual(skat, ["backside", "backside"])
+
+    def test_hand_is_not_a_card(self):
+        # from Normalna_gra_diamenty.mp4, 116 s: the right card is still under the hand
+        players, skat = cards_by_player(detect_cards(TABLE_DIR / "hand_putting_card_down.jpg"))
+        self.assertEqual(players, {"left": "U_H", "top": "U_G"})
         self.assertEqual(skat, ["backside", "backside"])
 
     def test_skat_cards_touching_each_other(self):
@@ -47,9 +54,9 @@ class TestGameFrames(unittest.TestCase):
         self.assertEqual(detect_cards(TABLE_DIR / "empty_table.jpg"), [])
 
     def test_points(self):
-        cards = detect_cards(TABLE_DIR / "two_cards_and_skat.jpg")
+        cards = detect_cards(TABLE_DIR / "three_unters_and_skat.jpg")
         total = sum(card["points"] for card in cards)
-        self.assertEqual(total, 10 + 11)
+        self.assertEqual(total, 2 + 2 + 3)
 
     def test_which_player(self):
         self.assertEqual(which_player(0.1, 0.4), "left")
@@ -69,7 +76,6 @@ class TestSingleCardPhotos(unittest.TestCase):
             self.assertEqual(len(cards), 1, path.name)
             found.append(cards[0]["card"])
         self.assertIn("backside", found)
-        self.assertNotIn(None, found)
         self.assertEqual(len(set(found)), 33)  # all 32 cards + the backside, no duplicates
 
     def test_rotated_card(self):
