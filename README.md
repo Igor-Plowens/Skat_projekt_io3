@@ -75,5 +75,6 @@ Running (from any folder):
 python scripts/detect_cards.py                  # all images in data/samples/images
 python scripts/detect_cards.py photo.jpg        # one image or a folder
 python scripts/detect_cards.py game.mp4         # a video, one frame per second (needs: pip install opencv-python)
+python scripts/play_video.py                    # plays a video with the detected cards drawn on it (set VIDEO at the top)
 python tests/test_card_detector.py              # tests (use frames in data/samples/images/table)
 ```

@@ -49,6 +49,7 @@ def load_image(image):
     resized to WORK_WIDTH. (OpenCV frames are BGR: pass frame[:, :, ::-1] instead.)"""
     if isinstance(image, (str, Path)):
         image = Image.open(image)
+        image.draft("RGB", (WORK_WIDTH, WORK_WIDTH))  # big JPEGs: decode them smaller, much faster
     elif isinstance(image, np.ndarray):
         image = Image.fromarray(image)
     image = np.array(image.convert("RGB"))
@@ -68,9 +69,10 @@ def load_image(image):
 def table_value(values):
     """Estimates what the table looks like at every point of the image (it is not even
     because of the lamp): the median of a big neighbourhood, so the cards don't count.
-    It is computed on a 10x smaller copy because the median filter is slow."""
-    small = values[::10, ::10]
-    small = ndimage.median_filter(small, size=61)
+    It is computed on a 20x smaller copy because the median filter is slow
+    (31 pixels there = about 600 pixels in the image)."""
+    small = values[::20, ::20]
+    small = ndimage.median_filter(small, size=31)
     small = Image.fromarray(small)
     return np.array(small.resize((values.shape[1], values.shape[0]), Image.BILINEAR))
 
@@ -83,12 +85,12 @@ def find_card_regions(image):
     table_gray = table_value(gray)
     table_colourfulness = table_value(colourfulness)
 
-    darker = table_gray - gray > 30  # pictures and frame lines on the cards are darker than the table
+    darker = table_gray - gray > 25  # pictures and frame lines on the cards are darker than the table
     brighter = gray - table_gray > 80  # a white card on a dark table (light reflections are only a bit brighter)
     colourful = colourfulness - table_colourfulness > 40  # e.g. the yellow card backs
     mask = darker | brighter | colourful
 
-    mask = ndimage.binary_closing(mask, iterations=1)  # close small gaps in the frame lines
+    mask = ndimage.binary_closing(mask, iterations=2)  # close small gaps in the frame lines
     mask = ndimage.binary_fill_holes(mask)  # the frame line around a card closes it -> one blob
     mask = ndimage.binary_erosion(mask, iterations=8)  # shrink the blobs, so cards lying very close
                                                        # to each other (the skat) don't stick together
