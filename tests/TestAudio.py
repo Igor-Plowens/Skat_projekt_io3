@@ -10,7 +10,7 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, [18])
 
@@ -21,7 +21,7 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, [120])
 
@@ -32,7 +32,7 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, [126])
 
@@ -43,7 +43,7 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, [108])
 
@@ -54,7 +54,7 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, [132])
 
@@ -65,7 +65,7 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, [60,66,117])
 
@@ -77,18 +77,18 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, ['tak'])
 
     def test_komunikatu_pas(self):
-        speech_recognizer = SpeechRecognition("data/samples/audio/pas.mp4")
+        speech_recognizer = SpeechRecognition("data/samples/audio/pas-olek.mp4")
         wartosci = []
         while True:
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, ['pas'])
 
@@ -99,7 +99,7 @@ class TestAudio(unittest.TestCase):
             pomoc = speech_recognizer.getNextWord()
             if pomoc == 'Koniec nagrania':
                 break
-            wartosci.append(pomoc)
+            wartosci.append(pomoc[0])
 
         self.assertEqual(wartosci, ['tak', 'pas', 18])
 

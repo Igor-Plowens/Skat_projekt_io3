@@ -7,7 +7,7 @@ from moviepy import VideoFileClip
 SetLogLevel(-1)
 
 class SpeechRecognition:
-    AKCEPTOWALNE_SLOWA = ['tak', 'pas', 'z ręki', 'otwarty', 'krawiec', 'biały', 'serca', 'diamenty', 'zołędzie', 'wino']
+    AKCEPTOWALNE_SLOWA = ['tak','pas', 'z ręki', 'otwarty', 'krawiec', 'biały', 'serca', 'diamenty', 'żołędzie', 'wino']
     AKCEPTOWALNE_SLOWA_ANGIELSKIE = ['grand', 'null']
 
     SLOWNIK_LICYTACJI = {
@@ -79,6 +79,7 @@ class SpeechRecognition:
     def __init__(self, video_path):
         video = VideoFileClip(video_path)
         video.audio.write_audiofile("data/samples/audio/nagranie.wav", fps=16000, nbytes=2, codec="pcm_s16le", ffmpeg_params=['-ac','1'], logger=None)
+        video.close()
         wf = wave.open("data/samples/audio/nagranie.wav", "rb")
         if wf.getnchannels() != 1 or wf.getsampwidth() != 2 or wf.getcomptype() != "NONE":
             print("Błąd: Plik audio musi być w formacie WAV mono PCM 16-bit.")
@@ -89,6 +90,9 @@ class SpeechRecognition:
         self.recognizer_pl = KaldiRecognizer(model_pl, wf.getframerate())
         self.recognizer_en = KaldiRecognizer(model_en, wf.getframerate())
 
+        self.recognizer_en.SetWords(True)
+        self.recognizer_pl.SetWords(True)
+
     def getNextWord(self):
         while True:
             data = self.audio.readframes(4000)
@@ -97,25 +101,29 @@ class SpeechRecognition:
 
             if self.recognizer_pl.AcceptWaveform(data):
                 res = json.loads(self.recognizer_pl.Result())
+                print(res.get('text', ''))
                 if res.get('text','') in self.AKCEPTOWALNE_SLOWA:
-                    return res.get('text', '')
+                    return [res.get('text', ''),res.get('result', [])[0]['start'], res.get('result', [])[0]['end']]
                 elif res.get('text','') in self.SLOWNIK_LICYTACJI.keys():
-                    return self.SLOWNIK_LICYTACJI[res.get('text', '')]
+                    return [self.SLOWNIK_LICYTACJI[res.get('text', '')],res.get('result', [])[0]['start'], res.get('result', [])[0]['end']]
 
             if self.recognizer_en.AcceptWaveform(data):
                 res = json.loads(self.recognizer_en.Result())
+                print(res.get('text', ''))
                 if res.get('text','') in self.AKCEPTOWALNE_SLOWA_ANGIELSKIE:
-                    return res.get('text', '')
+                    return [res.get('text', ''),res.get('result', [])[0]['start'], res.get('result', [])[0]['end']]
 
 
         res = json.loads(self.recognizer_pl.FinalResult())
+        print(res.get('text', ''))
         if res.get('text', '') in self.AKCEPTOWALNE_SLOWA:
-            return res.get('text', '')
+            return [res.get('text', ''),res.get('result', [])[0]['start'], res.get('result', [])[0]['end']]
         elif res.get('text', '') in self.SLOWNIK_LICYTACJI.keys():
-            return self.SLOWNIK_LICYTACJI[res.get('text', '')]
+            return [self.SLOWNIK_LICYTACJI[res.get('text', '')],res.get('result', [])[0]['start'], res.get('result', [])[0]['end']]
 
         res = json.loads(self.recognizer_en.FinalResult())
+        print(res.get('text', ''))
         if res.get('text', '') in self.AKCEPTOWALNE_SLOWA_ANGIELSKIE:
-            return res.get('text', '')
+            return [res.get('text', ''),res.get('result', [])[0]['start'], res.get('result', [])[0]['end']]
 
         return 'Koniec nagrania'
